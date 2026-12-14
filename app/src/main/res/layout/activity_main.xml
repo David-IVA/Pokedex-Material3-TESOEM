@@ -1,10 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  activity_main.xml — Pantalla principal: Pokédex con un Spinner llenado desde
-  WikiDex. Raíz: LinearLayout vertical con la barra superior, un contenido
-  desplazable (NestedScrollView) y el pie con los créditos. Cada sección marcada
-  corresponde a un método configurarX() de MainActivity.java.
--->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
@@ -14,18 +8,41 @@
     android:orientation="vertical"
     tools:context=".MainActivity">
 
-    <!-- =========================================================
-         1. BARRA SUPERIOR
-         ========================================================= -->
-    <!-- MaterialToolbar: título, subtítulo con el total y acción «Recargar» -->
-    <com.google.android.material.appbar.MaterialToolbar
-        android:id="@+id/barraSuperior"
+    <!-- Carcasa Superior Roja estilo Pokédex del Anime -->
+    <!-- Carcasa Superior Roja estilo Pokédex del Anime -->
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="?attr/actionBarSize"
-        app:menu="@menu/menu_principal"
-        app:subtitle="@string/subtitulo_cargando"
-        app:title="@string/titulo_pokedex" />
+        android:layout_height="wrap_content"
+        android:background="#D32F2F"
+        android:elevation="4dp"
+        android:orientation="vertical">
 
+        <!-- Franja superior de bienvenida -->
+        <TextView
+            android:id="@+id/textoBienvenida"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:letterSpacing="0.08"
+            android:paddingTop="10dp"
+            android:paddingBottom="4dp"
+            android:text="BIENVENIDO ENTRENADOR(A)"
+            android:textAppearance="?attr/textAppearanceLabelLarge"
+            android:textColor="#FFFFFF"
+            android:textStyle="bold" />
+
+        <!-- Barra de título integrada en la carcasa roja -->
+        <com.google.android.material.appbar.MaterialToolbar
+            android:id="@+id/barraSuperior"
+            android:layout_width="match_parent"
+            android:layout_height="?attr/actionBarSize"
+            android:background="@android:color/transparent"
+            app:menu="@menu/menu_principal"
+            app:subtitle="@string/subtitulo_cargando"
+            app:subtitleTextColor="#FFCDD2"
+            app:title="@string/titulo_pokedex"
+            app:titleTextColor="#FFFFFF" />
+    </LinearLayout>
     <androidx.core.widget.NestedScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -37,10 +54,7 @@
             android:orientation="vertical"
             android:padding="@dimen/margen_pantalla">
 
-            <!-- =========================================================
-                 2. BUSCADOR
-                 ========================================================= -->
-            <!-- Campo Outlined (estilo por defecto: textInputStyle) + botón Filled -->
+            <!-- 2. BUSCADOR -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -66,8 +80,6 @@
                         android:maxLines="1" />
                 </com.google.android.material.textfield.TextInputLayout>
 
-                <!-- Sin style: el tema aplica Widget.Material3.Button (Filled).
-                     insetTop/insetBottom = 0: mide 56 dp, como la caja del campo -->
                 <Button
                     android:id="@+id/botonBuscar"
                     android:layout_width="wrap_content"
@@ -81,10 +93,7 @@
                     app:icon="@drawable/ic_search" />
             </LinearLayout>
 
-            <!-- =========================================================
-                 3. SPINNER DE LA POKÉDEX
-                 ========================================================= -->
-            <!-- MaterialCardView sin style: el tema aplica la variante Outlined -->
+            <!-- 3. FILTROS Y SPINNER DE LA POKÉDEX -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -110,14 +119,33 @@
                         android:textAppearance="?attr/textAppearanceBodyMedium"
                         android:textColor="?attr/colorOnSurfaceVariant" />
 
-                    <!--
-                      Spinner: se infla como AppCompatSpinner. Sus elementos los
-                      crea PokemonSpinnerAdapter; background y popupBackground le
-                      dan el aspecto M3. overlapAnchor="false": la lista se abre
-                      DEBAJO del Spinner (Widget.AppCompat.Spinner la superpone) y
-                      dropDownWidth la iguala al Spinner. La separación vertical
-                      de la lista se asigna en Java (ver MainActivity).
-                    -->
+                    <!-- Filtro 1: Generación -->
+                    <Spinner
+                        android:id="@+id/spinnerGeneracion"
+                        android:layout_width="match_parent"
+                        android:layout_height="@dimen/alto_spinner"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/bg_spinner_outlined"
+                        android:dropDownWidth="match_parent"
+                        android:enabled="false"
+                        android:popupBackground="?attr/popupMenuBackground"
+                        android:spinnerMode="dropdown"
+                        app:overlapAnchor="false" />
+
+                    <!-- Filtro 2: Tipo Elemental -->
+                    <Spinner
+                        android:id="@+id/spinnerTipo"
+                        android:layout_width="match_parent"
+                        android:layout_height="@dimen/alto_spinner"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/bg_spinner_outlined"
+                        android:dropDownWidth="match_parent"
+                        android:enabled="false"
+                        android:popupBackground="?attr/popupMenuBackground"
+                        android:spinnerMode="dropdown"
+                        app:overlapAnchor="false" />
+
+                    <!-- Selector Principal: Pokémon Filtrados -->
                     <Spinner
                         android:id="@+id/spinnerPokemon"
                         android:layout_width="match_parent"
@@ -130,7 +158,6 @@
                         android:spinnerMode="dropdown"
                         app:overlapAnchor="false" />
 
-                    <!-- Botón tonal (énfasis medio): reabre la ficha elegida -->
                     <Button
                         android:id="@+id/botonVerFicha"
                         style="@style/Widget.Material3.Button.TonalButton"
@@ -144,10 +171,7 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- =========================================================
-                 4. ESTADO DE LA CARGA
-                 ========================================================= -->
-            <!-- Indicador indeterminado, mensaje y botón Outlined para reintentar -->
+            <!-- 4. ESTADO DE LA CARGA Y CACHÉ -->
             <com.google.android.material.progressindicator.LinearProgressIndicator
                 android:id="@+id/indicadorCarga"
                 android:layout_width="match_parent"
@@ -176,10 +200,7 @@
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 
-    <!-- =========================================================
-         5. PIE: CRÉDITOS DE WIKIDEX
-         ========================================================= -->
-    <!-- Atribución que pide la licencia CC BY-SA 3.0 de los textos de WikiDex -->
+    <!-- 5. PIE: CRÉDITOS DE WIKIDEX -->
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

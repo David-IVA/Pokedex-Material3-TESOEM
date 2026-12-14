@@ -2,6 +2,7 @@ package mx.edu.tesoem.g7s12.p_spinner;
 
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.net.ConnectivityManager;
 import android.net.NetworkCapabilities;
@@ -15,6 +16,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.PopupWindow;
@@ -31,6 +33,7 @@ import androidx.core.view.WindowInsetsCompat;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
+import com.google.android.material.color.MaterialColors;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
 import com.google.android.material.snackbar.Snackbar;
 import com.google.android.material.textfield.TextInputEditText;
@@ -41,18 +44,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/**
- * Pantalla principal de la Pokédex.
- *
- * Flujo: al iniciar descarga de WikiDex la lista de Pokémon y llena el Spinner.
- * Al elegir un Pokémon en el Spinner (o encontrarlo con el buscador) abre una
- * ficha flotante (PopupWindow) y descarga en ella la descripción y la imagen del
- * artículo. Un toque fuera de la ficha la cierra.
- */
 public class MainActivity extends AppCompatActivity
         implements AdapterView.OnItemSelectedListener {
 
-    private static final String TAG = "Pokedex"; // etiqueta de los mensajes en Logcat
+    private static final String TAG = "Pokedex";
 
     // Vistas de activity_main.xml
     private View raiz;
@@ -60,18 +55,24 @@ public class MainActivity extends AppCompatActivity
     private TextInputLayout campoBusqueda;
     private TextInputEditText textoBusqueda;
     private Button botonBuscar;
+    private Spinner spinnerGeneracion;
+    private Spinner spinnerTipo;
     private Spinner spinnerPokemon;
     private Button botonVerFicha;
     private LinearProgressIndicator indicadorCarga;
     private TextView textoEstado;
     private Button botonReintentar;
 
-    // Datos: lista que muestra el Spinner (posición 0 = marcador) y su adaptador
+    // Datos, caché y adaptador
+    private final List<Pokemon> pokedexCompleta = new ArrayList<>();
     private final List<Pokemon> pokedex = new ArrayList<>();
     private PokemonSpinnerAdapter adaptador;
     private WikiDexCliente wikidex;
+    private PokedexCacheManager cacheManager;
+    private int generacionSeleccionada = 0; // 0 = Todas
+    private String tipoSeleccionado = "Todos";
 
-    // Ficha flotante abierta (null si no hay) y número de la petición vigente
+    // Ficha flotante abierta
     private PopupWindow fichaFlotante;
     private int solicitudActual = 0;
 
@@ -83,9 +84,9 @@ public class MainActivity extends AppCompatActivity
         setContentView(R.layout.activity_main);
 
         wikidex = new WikiDexCliente();
+        cacheManager = new PokedexCacheManager(this);
         enlazarVistas();
 
-        // Borde a borde: la raíz deja espacio para las barras del sistema y el teclado
         int separacionLista =
                 getResources().getDimensionPixelSize(R.dimen.separacion_lista_spinner);
         ViewCompat.setOnApplyWindowInsetsListener(raiz, (v, insets) -> {
@@ -94,10 +95,6 @@ public class MainActivity extends AppCompatActivity
             Insets barras = insets.getInsets(tipos);
             v.setPadding(barras.left, barras.top, barras.right, barras.bottom);
 
-            // El Spinner calcula el alto de su lista ignorando la barra de
-            // navegación; como la lista de 1025 Pokémon llega al fondo, Android la
-            // sube esa altura y tapa el Spinner. Se compensa sumando la altura de
-            // la barra al desplazamiento vertical de la lista.
             int barraNavegacion =
                     insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom;
             spinnerPokemon.setDropDownVerticalOffset(separacionLista + barraNavegacion);
@@ -106,15 +103,17 @@ public class MainActivity extends AppCompatActivity
 
         configurarBarraSuperior();
         configurarBuscador();
+        configurarSpinnerGeneracion();
+        configurarSpinnerTipo();
         configurarSpinner();
         configurarCarga();
-        cargarPokedex();
+        cargarPokedex(false); // false = usar caché si está disponible
     }
 
     @Override
     protected void onDestroy() {
-        cerrarFicha();      // evita «window leaked» si la ficha sigue abierta
-        wikidex.cerrar();   // detiene hilos y descarta respuestas pendientes
+        cerrarFicha();
+        wikidex.cerrar();
         super.onDestroy();
     }
 
@@ -124,6 +123,8 @@ public class MainActivity extends AppCompatActivity
         campoBusqueda = findViewById(R.id.campoBusqueda);
         textoBusqueda = findViewById(R.id.textoBusqueda);
         botonBuscar = findViewById(R.id.botonBuscar);
+        spinnerGeneracion = findViewById(R.id.spinnerGeneracion);
+        spinnerTipo = findViewById(R.id.spinnerTipo);
         spinnerPokemon = findViewById(R.id.spinnerPokemon);
         botonVerFicha = findViewById(R.id.botonVerFicha);
         indicadorCarga = findViewById(R.id.indicadorCarga);
@@ -133,10 +134,9 @@ public class MainActivity extends AppCompatActivity
 
     // ------------------------------------------------------------------ Barra superior
     private void configurarBarraSuperior() {
-        // La acción del menú (app:menu) vuelve a descargar la lista
         barraSuperior.setOnMenuItemClickListener(item -> {
             if (item.getItemId() == R.id.accion_recargar) {
-                cargarPokedex();
+                cargarPokedex(true); // true = forzar descarga desde WikiDex
                 return true;
             }
             return false;
@@ -147,7 +147,6 @@ public class MainActivity extends AppCompatActivity
     private void configurarBuscador() {
         botonBuscar.setOnClickListener(v -> buscarPokemon());
 
-        // La tecla «Buscar» del teclado (imeOptions="actionSearch") equivale al botón
         textoBusqueda.setOnEditorActionListener((v, accion, evento) -> {
             if (accion == EditorInfo.IME_ACTION_SEARCH) {
                 buscarPokemon();
@@ -156,7 +155,6 @@ public class MainActivity extends AppCompatActivity
             return false;
         });
 
-        // Al escribir de nuevo se borran el error y el contador anteriores
         textoBusqueda.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int i, int c, int d) {
@@ -174,12 +172,6 @@ public class MainActivity extends AppCompatActivity
         });
     }
 
-    /**
-     * Busca por nombre (completo o parcial, sin distinguir mayúsculas ni acentos)
-     * o por número. Selecciona la coincidencia en el Spinner y abre su ficha. Si
-     * se vuelve a pulsar Buscar con el mismo texto, avanza a la siguiente
-     * coincidencia (de forma cíclica).
-     */
     private void buscarPokemon() {
         Editable editable = textoBusqueda.getText();
         String escrito = editable != null ? editable.toString().trim() : "";
@@ -189,7 +181,6 @@ public class MainActivity extends AppCompatActivity
             return;
         }
 
-        // Posiciones del Spinner que coinciden (la 0 es el marcador y se omite)
         List<Integer> coincidencias = new ArrayList<>();
         for (int i = 1; i < pokedex.size(); i++) {
             if (coincide(pokedex.get(i), consulta)) {
@@ -202,7 +193,6 @@ public class MainActivity extends AppCompatActivity
             return;
         }
 
-        // Primera coincidencia posterior a la selección actual; si no hay, la primera
         int actual = spinnerPokemon.getSelectedItemPosition();
         int indice = 0;
         for (int k = 0; k < coincidencias.size(); k++) {
@@ -219,25 +209,117 @@ public class MainActivity extends AppCompatActivity
         seleccionarYMostrar(coincidencias.get(indice));
     }
 
-    /** Solo dígitos: compara con el número; si no, busca el texto en el nombre. */
     private static boolean coincide(Pokemon pokemon, String consulta) {
         if (consulta.matches("\\d+")) {
-            String sinCeros = consulta.replaceFirst("^0+(?!$)", ""); // «025» → «25»
+            String sinCeros = consulta.replaceFirst("^0+(?!$)", "");
             return String.valueOf(pokemon.getNumero()).equals(sinCeros);
         }
         return normalizar(pokemon.getNombre()).contains(consulta);
     }
 
-    // ------------------------------------------------------------------ Spinner
+    // ------------------------------------------------------------------ Spinners y Filtros
+    private void configurarSpinnerGeneracion() {
+        String[] generaciones = {
+                "Todas las generaciones",
+                "Generación I (Kanto · #0001–#0151)",
+                "Generación II (Johto · #0152–#0251)",
+                "Generación III (Hoenn · #0252–#0386)",
+                "Generación IV (Sinnoh · #0387–#0493)",
+                "Generación V (Teselia · #0494–#0649)",
+                "Generación VI (Kalos · #0650–#0721)",
+                "Generación VII (Alola · #0722–#0809)",
+                "Generación VIII (Galar · #0810–#0905)",
+                "Generación IX (Paldea · #0906–#1025)"
+        };
+        ArrayAdapter<String> adapterGen = new ArrayAdapter<>(
+                this, R.layout.item_spinner_seleccion, generaciones);
+        adapterGen.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinnerGeneracion.setAdapter(adapterGen);
+
+        spinnerGeneracion.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                if (generacionSeleccionada != position) {
+                    generacionSeleccionada = position;
+                    aplicarFiltros();
+                }
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {
+            }
+        });
+    }
+
+    private void configurarSpinnerTipo() {
+        String[] tipos = {
+                "Todos los tipos",
+                "Acero", "Agua", "Bicho", "Dragón", "Eléctrico", "Fantasma",
+                "Fuego", "Hada", "Hielo", "Lucha", "Normal", "Planta",
+                "Psíquico", "Roca", "Siniestro", "Tierra", "Veneno", "Volador"
+        };
+        ArrayAdapter<String> adapterTipo = new ArrayAdapter<>(
+                this, R.layout.item_spinner_seleccion, tipos);
+        adapterTipo.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinnerTipo.setAdapter(adapterTipo);
+
+        spinnerTipo.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                String nuevoTipo = position == 0 ? "Todos" : tipos[position];
+                if (!tipoSeleccionado.equals(nuevoTipo)) {
+                    tipoSeleccionado = nuevoTipo;
+                    aplicarFiltros();
+                }
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {
+            }
+        });
+    }
+
+    private void aplicarFiltros() {
+        Pokemon marcador = pokedex.get(0);
+        pokedex.clear();
+        pokedex.add(marcador);
+
+        String tipoNormalizado = normalizar(tipoSeleccionado);
+
+        for (Pokemon p : pokedexCompleta) {
+            boolean cumpleGen = (generacionSeleccionada == 0)
+                    || (p.getGeneracion() == generacionSeleccionada);
+
+            boolean cumpleTipo = tipoSeleccionado.equals("Todos");
+            if (!cumpleTipo) {
+                for (String t : p.getTipos()) {
+                    if (normalizar(t).equals(tipoNormalizado)) {
+                        cumpleTipo = true;
+                        break;
+                    }
+                }
+            }
+
+            if (cumpleGen && cumpleTipo) {
+                pokedex.add(p);
+            }
+        }
+
+        adaptador.notifyDataSetChanged();
+        spinnerPokemon.setSelection(0);
+        botonVerFicha.setEnabled(false);
+
+        int totalFiltrados = pokedex.size() - 1;
+        barraSuperior.setSubtitle(getResources().getQuantityString(
+                R.plurals.subtitulo_total, totalFiltrados, totalFiltrados));
+    }
+
     private void configurarSpinner() {
-        // La posición 0 es un marcador: la selección inicial no abre ninguna ficha
         pokedex.add(Pokemon.marcador(getString(R.string.spinner_marcador)));
         adaptador = new PokemonSpinnerAdapter(this, pokedex);
         spinnerPokemon.setAdapter(adaptador);
         spinnerPokemon.setOnItemSelectedListener(this);
 
-        // onItemSelected no se repite si se elige la MISMA posición:
-        // este botón reabre la ficha del Pokémon elegido
         botonVerFicha.setOnClickListener(v -> {
             Pokemon elegido = (Pokemon) spinnerPokemon.getSelectedItem();
             if (elegido != null && !elegido.esMarcador()) {
@@ -246,7 +328,6 @@ public class MainActivity extends AppCompatActivity
         });
     }
 
-    /** Se invoca al elegir un elemento distinto del anterior (dedo o setSelection). */
     @Override
     public void onItemSelected(AdapterView<?> padre, View vista,
                                int posicion, long id) {
@@ -258,63 +339,81 @@ public class MainActivity extends AppCompatActivity
         }
     }
 
-    /** Se invoca si la selección desaparece, por ejemplo si el adaptador se vacía. */
     @Override
     public void onNothingSelected(AdapterView<?> padre) {
         botonVerFicha.setEnabled(false);
     }
 
-    /** Selecciona una posición; si ya estaba elegida, abre la ficha directamente. */
     private void seleccionarYMostrar(int posicion) {
         if (spinnerPokemon.getSelectedItemPosition() == posicion) {
             mostrarFicha(pokedex.get(posicion));
         } else {
-            spinnerPokemon.setSelection(posicion); // → onItemSelected → mostrarFicha
+            spinnerPokemon.setSelection(posicion);
         }
     }
 
-    // ------------------------------------------------------------------ Carga
+    // ------------------------------------------------------------------ Carga y Caché
     private void configurarCarga() {
-        botonReintentar.setOnClickListener(v -> cargarPokedex());
+        botonReintentar.setOnClickListener(v -> cargarPokedex(true));
     }
 
-    /** Descarga la lista de WikiDex en segundo plano y llena el Spinner. */
-    private void cargarPokedex() {
+    private void cargarPokedex(boolean forzarRed) {
         cerrarFicha();
-        if (!hayConexion()) {
-            mostrarError(getString(R.string.error_sin_conexion));
+
+        PokedexCacheManager.ResultadoCache cache = cacheManager.leerLista();
+        if (!forzarRed && cache != null && !cache.expirada) {
+            poblarDatos(cache.lista, "Caché local (" + cache.getFechaFormateada() + ")");
             return;
         }
+
+        if (!hayConexion()) {
+            if (cache != null) {
+                poblarDatos(cache.lista, "Modo sin conexión · Caché del " + cache.getFechaFormateada());
+            } else {
+                mostrarError(getString(R.string.error_sin_conexion));
+            }
+            return;
+        }
+
         indicadorCarga.show();
         textoEstado.setText(R.string.estado_cargando);
         botonReintentar.setVisibility(View.GONE);
+        spinnerGeneracion.setEnabled(false);
+        spinnerTipo.setEnabled(false);
         spinnerPokemon.setEnabled(false);
         botonBuscar.setEnabled(false);
 
         wikidex.obtenerPokedex(new WikiDexCliente.Respuesta<List<Pokemon>>() {
             @Override
             public void exito(List<Pokemon> lista) {
-                // Se conserva el marcador y se reemplaza el resto de la lista
-                Pokemon marcador = pokedex.get(0);
-                pokedex.clear();
-                pokedex.add(marcador);
-                pokedex.addAll(lista);
-                adaptador.notifyDataSetChanged();
-                spinnerPokemon.setSelection(0);
-
-                spinnerPokemon.setEnabled(true);
-                botonBuscar.setEnabled(true);
-                indicadorCarga.hide();
-                textoEstado.setText(getString(R.string.estado_listo, lista.size()));
-                barraSuperior.setSubtitle(getResources().getQuantityString(
-                        R.plurals.subtitulo_total, lista.size(), lista.size()));
+                cacheManager.guardarLista(lista);
+                poblarDatos(lista, "Actualizado en línea desde WikiDex");
             }
 
             @Override
             public void error(Exception causa) {
-                mostrarError(getString(R.string.error_carga, causa.getMessage()));
+                if (cache != null) {
+                    poblarDatos(cache.lista, "Error de red · Usando caché local");
+                } else {
+                    mostrarError(getString(R.string.error_carga, causa.getMessage()));
+                }
             }
         });
+    }
+
+    private void poblarDatos(List<Pokemon> lista, String origen) {
+        pokedexCompleta.clear();
+        pokedexCompleta.addAll(lista);
+
+        spinnerGeneracion.setEnabled(true);
+        spinnerTipo.setEnabled(true);
+        spinnerPokemon.setEnabled(true);
+        botonBuscar.setEnabled(true);
+        indicadorCarga.hide();
+        botonReintentar.setVisibility(View.GONE);
+
+        aplicarFiltros();
+        textoEstado.setText("Lista cargada (" + lista.size() + " Pokémon) · " + origen);
     }
 
     private void mostrarError(String mensaje) {
@@ -324,38 +423,29 @@ public class MainActivity extends AppCompatActivity
     }
 
     // ------------------------------------------------------------------ Ficha flotante
-    /**
-     * Abre la ficha del Pokémon en un PopupWindow: un contenedor flotante sobre
-     * la Activity. La cabecera se llena al instante con los datos de la lista; la
-     * descripción y la imagen llegan después desde WikiDex (cargarDescripcion).
-     */
     private void mostrarFicha(Pokemon pokemon) {
         cerrarFicha();
 
-        // El contenido aún no tiene padre: lo tendrá dentro de la ventana flotante
         View contenido = getLayoutInflater().inflate(R.layout.popup_pokemon, null);
         TextView textoNumero = contenido.findViewById(R.id.textoNumero);
         TextView textoNombre = contenido.findViewById(R.id.textoNombre);
-        textoNumero.setText(pokemon.getNumeroFormateado());
+        textoNumero.setText(pokemon.getNumeroFormateado() + " · " + pokemon.getEtiquetaGeneracion());
         textoNombre.setText(pokemon.getNombre());
 
-        // Un Chip por tipo; sin style, el tema aplica Widget.Material3.Chip.Assist
         ChipGroup grupoTipos = contenido.findViewById(R.id.grupoTipos);
         for (String tipo : pokemon.getTipos()) {
             Chip chip = new Chip(this);
             chip.setText(tipo);
             chip.setClickable(false);
+            aplicarEstiloTipoM3(chip, tipo);
             grupoTipos.addView(chip);
         }
 
-        // Ancho: pantalla menos los márgenes, sin pasar del máximo (tabletas)
         int margen = getResources().getDimensionPixelSize(R.dimen.margen_ficha);
         int ancho = Math.min(
                 getResources().getDisplayMetrics().widthPixels - 2 * margen,
                 getResources().getDimensionPixelSize(R.dimen.ancho_maximo_ficha));
 
-        // focusable = true (4.º argumento): la ventana recibe el foco; con
-        // setOutsideTouchable(true) un toque fuera de ella la cierra (y Atrás)
         PopupWindow ficha = new PopupWindow(contenido, ancho,
                 ViewGroup.LayoutParams.WRAP_CONTENT, true);
         ficha.setOutsideTouchable(true);
@@ -366,7 +456,7 @@ public class MainActivity extends AppCompatActivity
         ficha.setOnDismissListener(() -> {
             if (fichaFlotante == ficha) {
                 fichaFlotante = null;
-                solicitudActual++; // las respuestas que lleguen tarde ya no se aplican
+                solicitudActual++;
             }
         });
         fichaFlotante = ficha;
@@ -385,33 +475,32 @@ public class MainActivity extends AppCompatActivity
 
         wikidex.obtenerDetalle(pokemon.getNombre(),
                 new WikiDexCliente.Respuesta<DetallePokemon>() {
-            @Override
-            public void exito(DetallePokemon detalle) {
-                if (solicitud != solicitudActual) {
-                    return; // la ficha se cerró o ya se abrió otra
-                }
-                progreso.setVisibility(View.GONE); // GONE: no deja hueco en la ficha
-                descripcion.setText(detalle.getDescripcion().isEmpty()
-                        ? getString(R.string.ficha_sin_descripcion)
-                        : detalle.getDescripcion());
-                configurarAcciones(botonWikidex, detalle.getUrlPagina());
-                if (detalle.getUrlImagen() != null) {
-                    cargarImagen(pokemon, detalle.getUrlImagen(), imagen, solicitud);
-                }
-            }
+                    @Override
+                    public void exito(DetallePokemon detalle) {
+                        if (solicitud != solicitudActual) {
+                            return;
+                        }
+                        progreso.setVisibility(View.GONE);
+                        descripcion.setText(detalle.getDescripcion().isEmpty()
+                                ? getString(R.string.ficha_sin_descripcion)
+                                : detalle.getDescripcion());
+                        configurarAcciones(botonWikidex, detalle.getUrlPagina());
+                        if (detalle.getUrlImagen() != null) {
+                            cargarImagen(pokemon, detalle.getUrlImagen(), imagen, solicitud);
+                        }
+                    }
 
-            @Override
-            public void error(Exception causa) {
-                if (solicitud == solicitudActual) {
-                    progreso.setVisibility(View.GONE);
-                    descripcion.setText(
-                            getString(R.string.ficha_error, causa.getMessage()));
-                }
-            }
-        });
+                    @Override
+                    public void error(Exception causa) {
+                        if (solicitud == solicitudActual) {
+                            progreso.setVisibility(View.GONE);
+                            descripcion.setText(
+                                    getString(R.string.ficha_error, causa.getMessage()));
+                        }
+                    }
+                });
     }
 
-    /** Segunda petición: la miniatura del artículo. */
     private void cargarImagen(Pokemon pokemon, String url, ImageView imagen,
                               int solicitud) {
         wikidex.descargarImagen(url, new WikiDexCliente.Respuesta<Bitmap>() {
@@ -425,14 +514,12 @@ public class MainActivity extends AppCompatActivity
 
             @Override
             public void error(Exception causa) {
-                // Se conserva el icono genérico y el fallo queda en Logcat
                 Log.w(TAG, "Sin imagen para " + pokemon.getNombre(), causa);
             }
         });
     }
 
     // ------------------------------------------------------------------ Acciones
-    /** Habilita «Ver en WikiDex»: abre el artículo con un Intent implícito. */
     private void configurarAcciones(Button botonWikidex, String urlPagina) {
         botonWikidex.setEnabled(true);
         botonWikidex.setOnClickListener(v -> {
@@ -448,22 +535,17 @@ public class MainActivity extends AppCompatActivity
 
     private void cerrarFicha() {
         if (fichaFlotante != null) {
-            fichaFlotante.dismiss(); // dispara el OnDismissListener
+            fichaFlotante.dismiss();
         }
     }
 
     // ------------------------------------------------------------------ Utilidades
-    /**
-     * Minúsculas, sin acentos y solo letras o dígitos:
-     * «Flabébé» → «flabebe», «Mr. Mime» → «mrmime».
-     */
     private static String normalizar(String texto) {
         String sinAcentos = Normalizer.normalize(texto, Normalizer.Form.NFD)
                 .replaceAll("\\p{M}", "");
         return sinAcentos.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]", "");
     }
 
-    /** true si la red activa ofrece Internet (requiere ACCESS_NETWORK_STATE). */
     private boolean hayConexion() {
         ConnectivityManager red = getSystemService(ConnectivityManager.class);
         NetworkCapabilities capacidades =
@@ -476,5 +558,31 @@ public class MainActivity extends AppCompatActivity
         WindowCompat.getInsetsController(getWindow(), textoBusqueda)
                 .hide(WindowInsetsCompat.Type.ime());
         textoBusqueda.clearFocus();
+    }
+
+    private void aplicarEstiloTipoM3(Chip chip, String tipo) {
+        String t = normalizar(tipo);
+        int attrFondo;
+        int attrTexto;
+
+        if (t.equals("fuego") || t.equals("dragon") || t.equals("lucha")) {
+            attrFondo = com.google.android.material.R.attr.colorErrorContainer;
+            attrTexto = com.google.android.material.R.attr.colorOnErrorContainer;
+        } else if (t.equals("planta") || t.equals("bicho") || t.equals("electrico") || t.equals("hada")) {
+            attrFondo = com.google.android.material.R.attr.colorTertiaryContainer;
+            attrTexto = com.google.android.material.R.attr.colorOnTertiaryContainer;
+        } else if (t.equals("agua") || t.equals("hielo") || t.equals("psiquico") || t.equals("volador")) {
+            attrFondo = com.google.android.material.R.attr.colorPrimaryContainer;
+            attrTexto = com.google.android.material.R.attr.colorOnPrimaryContainer;
+        } else {
+            attrFondo = com.google.android.material.R.attr.colorSecondaryContainer;
+            attrTexto = com.google.android.material.R.attr.colorOnSecondaryContainer;
+        }
+
+        int colorFondo = MaterialColors.getColor(chip, attrFondo);
+        int colorTexto = MaterialColors.getColor(chip, attrTexto);
+        chip.setChipBackgroundColor(ColorStateList.valueOf(colorFondo));
+        chip.setTextColor(colorTexto);
+        chip.setChipStrokeWidth(0f);
     }
 }

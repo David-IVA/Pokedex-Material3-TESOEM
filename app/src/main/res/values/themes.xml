@@ -1,8 +1,21 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Base application theme. -->
     <style name="Base.Theme.P_spinner" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Customize your light theme here. -->
-        <!-- <item name="colorPrimary">@color/my_light_primary</item> -->
+        <!-- Paleta Pokédex Clásica (Rojo Carmesí + Azul Lente) -->
+        <item name="colorPrimary">#D32F2F</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#FFDAD6</item>
+        <item name="colorOnPrimaryContainer">#410002</item>
+
+        <item name="colorSecondary">#775653</item>
+        <item name="colorOnSecondary">#FFFFFF</item>
+        <item name="colorSecondaryContainer">#FFDAD6</item>
+        <item name="colorOnSecondaryContainer">#2C1513</item>
+
+        <!-- Azul del lente óptico de la Pokédex -->
+        <item name="colorTertiary">#0288D1</item>
+        <item name="colorOnTertiary">#FFFFFF</item>
+        <item name="colorTertiaryContainer">#CBE6FF</item>
+        <item name="colorOnTertiaryContainer">#001E30</item>
     </style>
 
     <style name="Theme.P_spinner" parent="Base.Theme.P_spinner" />

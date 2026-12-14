@@ -51,6 +51,37 @@ public class Pokemon {
         return String.format(Locale.ROOT, "#%04d", numero);
     }
 
+    /** Devuelve el número de generación (1 a 10) según el número nacional. */
+    public int getGeneracion() {
+        if (numero <= 0) return 0;
+        if (numero <= 151) return 1;
+        if (numero <= 251) return 2;
+        if (numero <= 386) return 3;
+        if (numero <= 493) return 4;
+        if (numero <= 649) return 5;
+        if (numero <= 721) return 6;
+        if (numero <= 809) return 7;
+        if (numero <= 905) return 8;
+        if (numero <= 1025) return 9;
+        return 10;
+    }
+
+    /** Etiqueta legible de generación y región para la ficha. */
+    public String getEtiquetaGeneracion() {
+        switch (getGeneracion()) {
+            case 1: return "Gen I · Kanto";
+            case 2: return "Gen II · Johto";
+            case 3: return "Gen III · Hoenn";
+            case 4: return "Gen IV · Sinnoh";
+            case 5: return "Gen V · Teselia";
+            case 6: return "Gen VI · Kalos";
+            case 7: return "Gen VII · Alola";
+            case 8: return "Gen VIII · Galar/Hisui";
+            case 9: return "Gen IX · Paldea";
+            default: return "Gen X";
+        }
+    }
+
     /** ArrayAdapter y la accesibilidad usan toString() como texto del elemento. */
     @Override
     public String toString() {
