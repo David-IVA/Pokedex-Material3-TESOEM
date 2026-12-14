@@ -5,7 +5,7 @@
 **Asignatura:** Diseño y Desarrollo de Interfaces Móviles · 7.º Semestre  
 
 ## Documentación del Proyecto
-* [Descargar Documentación Completa (Investigación, Arquitectura, Wireframes y Capturas)](./MEJORAS_POKEDEX.pdf)
+* [Descargar Documentación Completa (Investigación, Arquitectura y Capturas)](./MEJORAS_POKEDEX.pdf)
 
 ## Mejoras Implementadas sobre el Proyecto Base
 1. **Interfaz y Tematización Pokédex (Material 3 + Material You):** Cabecera roja inspirada en la Pokédex clásica del anime con mensaje *"BIENVENIDO ENTRENADOR(A)"*, etiqueta de generación/región y `Chip` elementales coloreados dinámicamente mediante roles tonales de Material 3 (`MaterialColors`).
